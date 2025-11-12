@@ -1,0 +1,125 @@
+{% extends 'base.html' %}
+{% block title %}Fill: {{ form.name }}{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2>{{ form.name }}</h2>
+
+    <form id="dynamicForm">
+        <div id="fieldsContainer"></div>
+
+        <hr>
+        <button type="button" onclick="submitForm()" class="btn btn-success">Save Employee</button>
+        <a href="{% url 'form_list' %}" class="btn btn-secondary">Back</a>
+    </form>
+</div>
+
+<script>
+const fields = {{ form.fields|safe }};  
+const formId = {{ form.id }};
+
+function renderFields() {
+    const container = document.getElementById('fieldsContainer');
+    container.innerHTML = '';
+
+    fields.forEach((field, idx) => {
+        const div = document.createElement('div');
+        div.className = 'form-group';
+
+        const label = document.createElement('label');
+        label.textContent = field.label + (field.required ? ' *' : '');
+        label.htmlFor = `f_${idx}`;
+
+        let input;
+        switch (field.type) {
+            case 'text':
+            case 'email':
+            case 'number':
+            case 'date':
+                input = document.createElement('input');
+                input.type = field.type;
+                input.placeholder = field.placeholder || '';
+                break;
+
+            case 'textarea':
+                input = document.createElement('textarea');
+                input.rows = 4;
+                input.placeholder = field.placeholder || '';
+                break;
+
+            case 'select':
+                input = document.createElement('select');
+                const defOpt = document.createElement('option');
+                defOpt.value = ''; defOpt.textContent = '-- Select --';
+                input.appendChild(defOpt);
+                (field.options || '').split(',').forEach(o => {
+                    const opt = document.createElement('option');
+                    opt.value = o.trim();
+                    opt.textContent = o.trim();
+                    input.appendChild(opt);
+                });
+                break;
+
+            case 'checkbox':
+                input = document.createElement('input');
+                input.type = 'checkbox';
+                break;
+
+            default:
+                input = document.createElement('input');
+                input.type = 'text';
+        }
+
+        input.id = `f_${idx}`;
+        input.name = field.name;
+        input.required = field.required;
+        input.className = 'form-control';
+
+        div.appendChild(label);
+        div.appendChild(input);
+        container.appendChild(div);
+    });
+}
+
+function submitForm() {
+    const data = {};
+    let valid = true;
+
+    fields.forEach((field, idx) => {
+        const el = document.getElementById(`f_${idx}`);
+
+        if (field.required && field.type !== 'checkbox' && !el.value) {
+            alert(`Please fill: ${field.label}`);
+            valid = false;
+            return;
+        }
+
+        data[field.name] = field.type === 'checkbox' ? el.checked : el.value;
+    });
+
+    if (!valid) return;
+
+    fetch("{% url 'create_employee_ajax' %}", {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': '{{ csrf_token }}'
+        },
+        body: JSON.stringify({ form_id: formId, data })
+    })
+    .then(r => r.json())
+    .then(resp => {
+        if (resp.success) {
+            alert('Saved! Employee ID: ' + resp.employee_id);
+            window.location.href = "{% url 'employee_list' %}";
+        } else {
+            alert('Error: ' + resp.message);
+        }
+    })
+    .catch(err => alert('Network error: ' + err));
+}
+
+// ---- init ----
+renderFields();
+</script>
+{% endblock %}

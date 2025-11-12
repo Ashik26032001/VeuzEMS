@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Employee Form Builder</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+
+<div class="container py-5">
+    <h2 class="text-center mb-4">🧩 Employee Form Builder</h2>
+
+    <div class="d-flex mb-3">
+        <input type="text" id="fieldLabel" class="form-control me-2" placeholder="Enter field label">
+        <select id="fieldType" class="form-select me-2">
+            <option value="text">Text</option>
+            <option value="number">Number</option>
+            <option value="date">Date</option>
+            <option value="password">Password</option>
+        </select>
+        <button id="addField" class="btn btn-success">Add Field</button>
+    </div>
+
+    <ul id="fieldList" class="list-group mb-3">
+        {% for field in fields %}
+        <li class="list-group-item d-flex justify-content-between align-items-center">
+            <span>{{ field.label }} ({{ field.field_type }})</span>
+            <button class="btn btn-sm btn-danger remove-btn">Remove</button>
+        </li>
+        {% endfor %}
+    </ul>
+
+    <button id="saveForm" class="btn btn-primary w-100">Save Form</button>
+</div>
+
+<script>
+const fieldList = document.getElementById('fieldList');
+document.getElementById('addField').addEventListener('click', () => {
+    const label = document.getElementById('fieldLabel').value.trim();
+    const type = document.getElementById('fieldType').value;
+
+    if (!label) {
+        alert('Enter field label!');
+        return;
+    }
+
+    const li = document.createElement('li');
+    li.className = 'list-group-item d-flex justify-content-between align-items-center';
+    li.innerHTML = `<span>${label} (${type})</span>
+                    <button class="btn btn-sm btn-danger remove-btn">Remove</button>`;
+    fieldList.appendChild(li);
+
+    li.querySelector('.remove-btn').addEventListener('click', () => li.remove());
+
+    document.getElementById('fieldLabel').value = '';
+});
+
+document.getElementById('saveForm').addEventListener('click', () => {
+    const fields = [];
+    document.querySelectorAll('#fieldList li').forEach((li, index) => {
+        const text = li.querySelector('span').textContent;
+        const label = text.split(' (')[0];
+        const field_type = text.split('(')[1].replace(')', '');
+        fields.push({ label, field_type, order: index });
+    });
+
+    fetch('/api/form-fields/', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(fields)
+    })
+    .then(res => res.json())
+    .then(data => alert('Form saved successfully!'))
+    .catch(err => console.error('Error:', err));
+});
+</script>
+
+</body>
+</html>

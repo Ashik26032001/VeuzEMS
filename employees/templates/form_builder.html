@@ -1,0 +1,233 @@
+{% extends 'base.html' %}
+
+{% block title %}Form Builder{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2>Form Builder</h2>
+    <p>Create and manage dynamic forms with custom fields</p>
+    
+    <div style="margin-top: 30px;">
+        <h3>Create New Form</h3>
+        <div class="form-group">
+            <label>Form Name</label>
+            <input type="text" id="form-name" placeholder="e.g., Employee Information Form">
+        </div>
+        
+        <div style="background: #f8f9fa; padding: 20px; border-radius: 8px; margin-top: 20px;">
+            <h4>Add Fields</h4>
+            <div style="display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; margin-top: 15px;">
+                <input type="text" id="field-label" placeholder="Field Label">
+                <select id="field-type">
+                    <option value="text">Text</option>
+                    <option value="number">Number</option>
+                    <option value="email">Email</option>
+                    <option value="date">Date</option>
+                    <option value="password">Password</option>
+                    <option value="tel">Phone</option>
+                </select>
+                <button class="btn btn-success" onclick="addField()">Add Field</button>
+            </div>
+            
+            <div id="fields-container" style="margin-top: 20px;"></div>
+        </div>
+        
+        <button class="btn btn-primary" onclick="saveForm()" style="margin-top: 20px;">Save Form</button>
+    </div>
+</div>
+
+<div class="card">
+    <h3>Existing Forms</h3>
+    <table class="table">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Form Name</th>
+                <th>Fields</th>
+                <th>Created</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for form in forms %}
+            <tr>
+                <td>{{ form.id }}</td>
+                <td>{{ form.name }}</td>
+                <td>{{ form.fields|length }} fields</td>
+                <td>{{ form.created_at|date:"Y-m-d H:i" }}</td>
+                <td>
+                    <button class="btn btn-primary" onclick="editForm({{ form.id }})">Edit</button>
+                    <button class="btn btn-danger" onclick="deleteForm({{ form.id }})">Delete</button>
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="5">No forms created yet.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let fields = [];
+    let draggedElement = null;
+    let editingFormId = null;
+
+    function addField() {
+        const label = document.getElementById('field-label').value.trim();
+        const type = document.getElementById('field-type').value;
+        
+        if (!label) {
+            alert('Please enter a field label');
+            return;
+        }
+        
+        fields.push({ label, type, id: Date.now() });
+        renderFields();
+        document.getElementById('field-label').value = '';
+    }
+
+    function removeField(id) {
+        fields = fields.filter(f => f.id !== id);
+        renderFields();
+    }
+
+    function renderFields() {
+        const container = document.getElementById('fields-container');
+        container.innerHTML = fields.map((field, index) => `
+            <div class="field-item" draggable="true" data-index="${index}" data-id="${field.id}">
+                <div>
+                    <strong>${field.label}</strong> (${field.type})
+                </div>
+                <button class="btn btn-danger" onclick="removeField(${field.id})">Remove</button>
+            </div>
+        `).join('');
+        
+        const items = container.querySelectorAll('.field-item');
+        items.forEach(item => {
+            item.addEventListener('dragstart', handleDragStart);
+            item.addEventListener('dragover', handleDragOver);
+            item.addEventListener('drop', handleDrop);
+            item.addEventListener('dragend', handleDragEnd);
+        });
+    }
+
+    function handleDragStart(e) {
+        draggedElement = this;
+        this.classList.add('dragging');
+    }
+
+    function handleDragOver(e) {
+        e.preventDefault();
+    }
+
+    function handleDrop(e) {
+        e.preventDefault();
+        if (draggedElement !== this) {
+            const draggedIndex = parseInt(draggedElement.dataset.index);
+            const targetIndex = parseInt(this.dataset.index);
+            [fields[draggedIndex], fields[targetIndex]] = [fields[targetIndex], fields[draggedIndex]];
+            renderFields();
+        }
+    }
+
+    function handleDragEnd() {
+        this.classList.remove('dragging');
+    }
+
+    async function saveForm() {
+        const formName = document.getElementById('form-name').value.trim();
+        
+        if (!formName || fields.length === 0) {
+            alert('Please enter form name and add at least one field');
+            return;
+        }
+        
+        const url = editingFormId 
+            ? `/forms/${editingFormId}/update-ajax/`
+            : '/forms/create-ajax/';
+        
+        try {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken')
+                },
+                body: JSON.stringify({
+                    name: formName,
+                    fields: fields.map(f => ({ label: f.label, type: f.type }))
+                })
+            });
+            
+            const data = await response.json();
+            
+            if (data.success) {
+                alert(data.message);
+                location.reload();
+            } else {
+                alert('Error: ' + data.message);
+            }
+        } catch (error) {
+            alert('Error: ' + error.message);
+        }
+    }
+
+    async function editForm(formId) {
+        try {
+            const response = await fetch(`/forms/${formId}/get-ajax/`);
+            const data = await response.json();
+            
+            if (data.success) {
+                document.getElementById('form-name').value = data.form.name;
+                fields = data.form.fields.map((f, i) => ({ ...f, id: Date.now() + i }));
+                renderFields();
+                editingFormId = formId;
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+        } catch (error) {
+            alert('Error: ' + error.message);
+        }
+    }
+
+    async function deleteForm(formId) {
+        if (!confirm('Are you sure you want to delete this form?')) return;
+        
+        try {
+            const response = await fetch(`/forms/${formId}/delete-ajax/`, {
+                method: 'DELETE',
+                headers: {
+                    'X-CSRFToken': getCookie('csrftoken')
+                }
+            });
+            
+            const data = await response.json();
+            
+            if (data.success) {
+                alert(data.message);
+                location.reload();
+            }
+        } catch (error) {
+            alert('Error: ' + error.message);
+        }
+    }
+
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+</script>
+{% endblock %}

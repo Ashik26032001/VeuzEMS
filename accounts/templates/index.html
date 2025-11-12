@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Employee Management</title>
+  <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+</head>
+<body>
+  <h2>Dynamic Form Builder</h2>
+  <div id="fields"></div>
+  <button onclick="addField()">Add Field</button>
+  <button onclick="saveFields()">Save</button>
+
+  <script>
+    let fields = [];
+
+    function addField() {
+      let label = prompt("Enter field label:");
+      let type = prompt("Enter type (text, number, date, password):");
+      fields.push({ label: label, field_type: type });
+      renderFields();
+    }
+
+    function renderFields() {
+      document.getElementById('fields').innerHTML = fields.map(
+        f => `<p>${f.label} (${f.field_type})</p>`
+      ).join('');
+    }
+
+    function saveFields() {
+      const token = 'YOUR_JWT_TOKEN';
+      fields.forEach(f => {
+        axios.post('/api/employees/fields/', f, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+      });
+      alert('Fields saved!');
+    }
+  </script>
+</body>
+</html>

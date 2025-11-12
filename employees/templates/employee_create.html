@@ -1,0 +1,238 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Create Employee{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2>Create New Employee</h2>
+    <p style="color: #666; margin-bottom: 20px;">Select a form template and fill in the employee details</p>
+    
+    <div class="form-group">
+        <label>Select Form Template <span style="color: red;">*</span></label>
+        <select id="form-select" onchange="loadFormFields()" style="font-size: 16px; padding: 12px; width: 100%; border-radius: 5px; border: 1px solid #ddd;">
+            <option value="">-- Select a Form Template --</option>
+            {% for form in forms %}
+            <option value="{{ form.id }}">{{ form.name }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    
+    <div id="form-preview" style="display: none; background: #f8f9fa; padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #667eea;">
+        <h3 style="color: #667eea; margin-bottom: 15px;">Selected Form Preview</h3>
+        <div id="form-info"></div>
+    </div>
+    
+    <div id="dynamic-fields" style="margin-top: 30px;"></div>
+    
+    <div id="action-buttons" style="display: none; margin-top: 30px; gap: 10px; flex-wrap: wrap;">
+        <button class="btn btn-success" onclick="saveEmployee()" id="save-btn" style="padding: 12px 24px; font-size: 16px;">
+            Save Employee
+        </button>
+        <button class="btn btn-warning" onclick="resetForm()" style="padding: 12px 24px; font-size: 16px;">
+            Reset
+        </button>
+        <a href="{% url 'employee_list' %}" class="btn btn-secondary" style="padding: 12px 24px; font-size: 16px;">
+            Cancel
+        </a>
+    </div>
+</div>
+
+<!-- Safe JSON via json_script -->
+{{ forms|json_script:"forms-data" }}
+
+<style>
+    .dynamic-field-container {
+        background: white; padding: 20px; border: 2px solid #e0e0e0; border-radius: 8px;
+        margin-bottom: 20px; transition: all 0.3s;
+    }
+    .dynamic-field-container:hover {
+        border-color: #667eea; box-shadow: 0 4px 12px rgba(102,126,234,.15); transform: translateY(-2px);
+    }
+    .field-required { color: #dc3545; font-weight: bold; margin-left: 5px; }
+    .form-group input, .form-group textarea, .form-group select {
+        width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 5px; margin-top: solo8px; font-size: 15px;
+    }
+    .form-group input:focus, .form-group textarea:focus, .form-group select:focus {
+        outline: none; border-color: #667eea; box-shadow: 0 0 0 3px rgba(102,126,234,.1);
+    }
+    .preview-field {
+        padding: 8px; background: white; border-radius: 5px; margin: 5px 0; border: 1px solid #ddd; font-size: 14px;
+    }
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Load forms from Django's safe JSON
+    const allForms = JSON.parse(document.getElementById('forms-data').textContent);
+    let selectedForm = null;
+
+    function loadFormFields() {
+        const select = document.getElementById('form-select');
+        const formId = select.value;
+
+        if (!formId) {
+            hideForm();
+            return;
+        }
+
+        selectedForm = allForms.find(f => f.id == formId);
+        if (!selectedForm) {
+            alert('Form not found');
+            return;
+        }
+
+        renderPreview();
+        renderFields();
+        document.getElementById('action-buttons').style.display = 'flex';
+    }
+
+    function hideForm() {
+        document.getElementById('dynamic-fields').innerHTML = '';
+        document.getElementById('form-preview').style.display = 'none';
+        document.getElementById('action-buttons').style.display = 'none';
+    }
+
+    function renderPreview() {
+        const info = document.getElementById('form-info');
+        document.getElementById('form-preview').style.display = 'block';
+
+        info.innerHTML = `
+            <p><strong>Form:</strong> ${selectedForm.name}</p>
+            <p><strong>Total Fields:</strong> ${selectedForm.fields.length}</p>
+            <div style="margin-top:10px;">
+                <strong>Fields:</strong>
+                ${selectedForm.fields.map(f => `
+                    <div class="preview-field">
+                        ${getFieldIcon(f.type)} <strong>${f.label}</strong> 
+                        <small>(${f.type})</small>
+                        ${f.required ? '<span style="color:red;">*</span>' : ''}
+                    </div>
+                `).join('')}
+            </div>
+        `;
+    }
+
+    function renderFields() {
+        const container = document.getElementById('dynamic-fields');
+        const fields = selectedForm.fields;
+
+        const fieldsHtml = fields.map(field => {
+            const name = field.name || field.label;
+            const required = field.required ? 'required' : '';
+            const reqLabel = field.required ? '<span class="field-required">* Required</span>' : '<span style="color:#999;font-size:14px;">(Optional)</span>';
+
+            let input = '';
+
+            if (['text', 'email', 'number', 'date'].includes(field.type)) {
+                input = `<input type="${field.type}" class="employee-field" data-name="${name}" placeholder="Enter ${field.label}" ${required}>`;
+
+            } else if (field.type === 'textarea') {
+                input = `<textarea class="employee-field" data-name="${name}" rows="4" placeholder="Enter ${field.label}" ${required}></textarea>`;
+
+            } else if (field.type === 'select') {
+                input = `<select class="employee-field" data-name="${name}" ${required}>
+                    <option value="">-- Select ${field.label} --</option>
+                    ${field.option_list.map(opt => `<option value="${opt}">${opt}</option>`).join('')}
+                </select>`;
+
+            } else if (field.type === 'checkbox') {
+                input = `<div style="margin-top:8px;">
+                    <input type="checkbox" class="employee-field" data-name="${name}" style="width:auto;margin-right:8px;">
+                    <label style="display:inline;font-weight:normal;">
+                        ${field.placeholder || 'Check if applicable'}
+                    </label>
+                </div>`;
+            }
+
+            return `
+                <div class="dynamic-field-container">
+                    <div class="form-group">
+                        <label style="font-size:16px;font-weight:600;display:flex;align-items:center;gap:8px;">
+                            ${getFieldIcon(field.type)} ${field.label} ${reqLabel}
+                        </label>
+                        ${input}
+                        <small style="color:#666;display:block;margin-top:8px;">
+                            Field Type: <strong>${field.type}</strong>
+                        </small>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        container.innerHTML = `<h3 style="color:#667eea;margin-bottom:20px;">Employee Details</h3>${fieldsHtml}`;
+    }
+
+    function getFieldIcon(type) {
+        const icons = {
+            'text': 'Text', 'email': 'Email', 'number': 'Number', 'date': 'Date',
+            'textarea': 'Textarea', 'select': 'Select', 'checkbox': 'Checkbox'
+        };
+        return icons[type] || 'Field';
+    }
+
+    function resetForm() {
+        if (confirm('Reset form?')) {
+            document.getElementById('form-select').value = '';
+            hideForm();
+        }
+    }
+
+    async function saveEmployee() {
+        if (!selectedForm) return alert('Select a form first');
+
+        const fields = document.querySelectorAll('.employee-field');
+        const data = {};
+        const missing = [];
+
+        fields.forEach(f => {
+            const name = f.dataset.name;
+            let value = f.type === 'checkbox' ? f.checked : f.value.trim();
+            if (f.required && !value) missing.push(name);
+            data[name] = value;
+        });
+
+        if (missing.length) {
+            alert('Required fields missing:\n• ' + missing.join('\n• '));
+            return;
+        }
+
+        const btn = document.getElementById('save-btn');
+        const txt = btn.innerHTML;
+        btn.innerHTML = 'Saving...'; btn.disabled = true;
+
+        try {
+            const resp = await fetch('/employees/create-ajax/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken')
+                },
+                body: JSON.stringify({ form_id: selectedForm.id, data })
+            });
+            const res = await resp.json();
+
+            if (res.success) {
+                alert('Success: ' + res.message);
+                window.location.href = '{% url "employee_list" %}';
+            } else {
+                alert('Error: ' + res.message);
+            }
+        } catch (e) {
+            alert('Network error: ' + e.message);
+        } finally {
+            btn.innerHTML = txt; btn.disabled = false;
+        }
+    }
+
+    function getCookie(n) {
+        let v = null;
+        document.cookie.split(';').forEach(c => {
+            const t = c.trim();
+            if (t.startsWith(n + '=')) v = decodeURIComponent(t.substring(n.length + 1));
+        });
+        return v;
+    }
+</script>
+{% endblock %}

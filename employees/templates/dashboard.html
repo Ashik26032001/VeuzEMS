@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2>Welcome, {{ user.get_full_name|default:user.username }}!</h2>
+    <p style="margin-top: 20px; color: #666;">
+        This is your Employee Management System dashboard. Use the navigation menu to manage forms and employees.
+    </p>
+    
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; margin-top: 30px;">
+        <div style="background: #f8f9fa; padding: 20px; border-radius: 8px; text-align: center;">
+            <h3 style="color: #667eea;">Form Builder</h3>
+            <p style="margin: 15px 0; color: #666;">Create and manage dynamic forms</p>
+            <a href="{% url 'form_builder' %}" class="btn btn-primary">Go to Forms</a>
+        </div>
+        
+        <div style="background: #f8f9fa; padding: 20px; border-radius: 8px; text-align: center;">
+            <h3 style="color: #667eea;">Employees</h3>
+            <p style="margin: 15px 0; color: #666;">Manage employee records</p>
+            <a href="{% url 'employee_list' %}" class="btn btn-primary">View Employees</a>
+        </div>
+        
+        <div style="background: #f8f9fa; padding: 20px; border-radius: 8px; text-align: center;">
+            <h3 style="color: #667eea;">Profile</h3>
+            <p style="margin: 15px 0; color: #666;">Update your profile information</p>
+            <a href="{% url 'profile' %}" class="btn btn-primary">Edit Profile</a>
+        </div>
+    </div>
+</div>
+{% endblock %}
